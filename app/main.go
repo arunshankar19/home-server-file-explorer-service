@@ -2,15 +2,25 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"net/http"
 
 	"github.com/arunshankar19/home-server-common-utils/logger"
+	"github.com/arunshankar19/home-server-file-explorer-service/domain"
 	"github.com/arunshankar19/home-server-file-explorer-service/internal/config"
 	"github.com/arunshankar19/home-server-file-explorer-service/internal/database"
+	"github.com/arunshankar19/home-server-file-explorer-service/internal/middlewares"
+	filesHandler "github.com/arunshankar19/home-server-file-explorer-service/modules/files/delivery/http"
+	filesRepo "github.com/arunshankar19/home-server-file-explorer-service/modules/files/repository/postgres"
+	filesUsecase "github.com/arunshankar19/home-server-file-explorer-service/modules/files/usecase"
 	"github.com/go-chi/chi/middleware"
 	"github.com/go-chi/chi/v5"
 )
+
+type handlers struct {
+	filesHandler domain.FileHandler
+}
 
 func main() {
 	ctx := context.Background()
@@ -63,23 +73,36 @@ func main() {
 
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
-	initV1Router(r)
+
+	filesRepository := filesRepo.NewFileRepository(db)
+	filesUsecase := filesUsecase.NewFileUsecase(l, filesRepository)
+	filesHandler := filesHandler.NewFileHandler(filesUsecase)
+
+	handlers := handlers{
+		filesHandler: filesHandler,
+	}
+
+	initV1Router(r, handlers)
 
 	srv := http.Server{
-		Addr:    ":8002",
+		Addr:    fmt.Sprintf(":%d", appConfig.ApiPort),
 		Handler: r,
 	}
 
 	srv.ListenAndServe()
 }
 
-func initV1Router(r *chi.Mux) {
+func initV1Router(r *chi.Mux, handlers handlers) {
 	apiV1Router := chi.NewRouter()
+
+	apiV1Router.Use(middlewares.SetUserIdInCtx)
 
 	apiV1Router.Get("/status", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		w.Write([]byte{})
 	})
+
+	apiV1Router.Get("/get-items", handlers.filesHandler.ListItems)
 
 	r.Mount("/v1", apiV1Router)
 }
