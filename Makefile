@@ -6,3 +6,6 @@ migrate-down:
 
 migrate-create:
 	@docker compose run --rm migrate create -ext sql -dir /migrations -seq=false $(NAME)
+
+run.app:
+	@docker compose up -d file-explorer-app --build
