@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/arunshankar19/home-server-common-utils/logger"
 	"github.com/arunshankar19/home-server-file-explorer-service/domain"
 	"github.com/arunshankar19/home-server-file-explorer-service/internal/response"
 )
@@ -18,12 +19,13 @@ const (
 )
 
 type fileHandler struct {
+	log         logger.Logger
 	fileUsecase domain.FileUsecase
 }
 
 // NewFileHandler returns an implementation of file handler
-func NewFileHandler(fileUsecase domain.FileUsecase) domain.FileHandler {
-	return &fileHandler{fileUsecase: fileUsecase}
+func NewFileHandler(l logger.Logger, fileUsecase domain.FileUsecase) domain.FileHandler {
+	return &fileHandler{log: l, fileUsecase: fileUsecase}
 }
 
 func (h *fileHandler) ListItems(w http.ResponseWriter, r *http.Request) {
@@ -37,6 +39,7 @@ func (h *fileHandler) ListItems(w http.ResponseWriter, r *http.Request) {
 	if limitParam != "" {
 		limit, err = strconv.Atoi(limitParam)
 		if err != nil {
+			h.log.Error("failed to convert limit value to integer", map[string]any{"error": err})
 			response.Fail(w, http.StatusBadRequest, http.StatusText(http.StatusBadRequest))
 			return
 		}
@@ -44,6 +47,7 @@ func (h *fileHandler) ListItems(w http.ResponseWriter, r *http.Request) {
 	if pageParam != "" {
 		page, err = strconv.Atoi(pageParam)
 		if err != nil {
+			h.log.Error("failed to convert page value to integer", map[string]any{"error": err})
 			response.Fail(w, http.StatusBadRequest, http.StatusText(http.StatusBadRequest))
 			return
 		}
