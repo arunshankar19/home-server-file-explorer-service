@@ -16,6 +16,17 @@ func NewFileRepository(db database.DB) domain.FileRepository {
 	return &fileRepository{db: db}
 }
 
+// InsertUploadedFileDetails inserts the file details to the table
+func (r *fileRepository) InsertUploadedFileDetails(ctx context.Context, file domain.File) error {
+	// query to insert file details, uploaded and updated at values are the same at the time of insertion
+	const query = `
+	INSERT INTO files(file_id, file_name, file_size, file_type, file_ext, file_owner, uploaded_at, updated_at)
+	VALUES ($1, $2, $3, $4, $5, $6, $7, $7);
+	`
+	_, err := r.db.Exec(ctx, query, file.FileID, file.FileName, file.FileSize, file.FileType, file.FileExt, file.FileOwner, file.UploadedAt)
+	return err
+}
+
 func (r *fileRepository) FetchFiles(
 	ctx context.Context,
 	params domain.FileFetchRequest,

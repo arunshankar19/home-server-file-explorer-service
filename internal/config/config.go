@@ -3,8 +3,10 @@ package config
 import "github.com/kelseyhightower/envconfig"
 
 type config struct {
-	ApiVersion int `required:"true" split_words:"true"`
-	ApiPort    int `required:"true" split_words:"true"`
+	ApiVersion                  int `required:"true" split_words:"true"`
+	ApiPort                     int `required:"true" split_words:"true"`
+	ApiShutdownTimeoutInSeconds int `required:"true" split_words:"true"`
+	GrpcApiPort                 int `required:"true" split_words:"true"`
 
 	// db
 	PostgresUser       string `required:"true" split_words:"true"`

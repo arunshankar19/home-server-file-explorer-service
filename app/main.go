@@ -2,20 +2,27 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 
 	"github.com/arunshankar19/home-server-common-utils/logger"
+	fileexplorer "github.com/arunshankar19/home-server-common-utils/proto/file_explorer/gen"
+	"github.com/arunshankar19/home-server-common-utils/serviceterminator"
 	"github.com/arunshankar19/home-server-file-explorer-service/domain"
 	"github.com/arunshankar19/home-server-file-explorer-service/internal/config"
 	"github.com/arunshankar19/home-server-file-explorer-service/internal/database"
 	"github.com/arunshankar19/home-server-file-explorer-service/internal/middlewares"
+	filesGrpcHandler "github.com/arunshankar19/home-server-file-explorer-service/modules/files/delivery/grpc"
 	filesHandler "github.com/arunshankar19/home-server-file-explorer-service/modules/files/delivery/http"
 	filesRepo "github.com/arunshankar19/home-server-file-explorer-service/modules/files/repository/postgres"
 	filesUsecase "github.com/arunshankar19/home-server-file-explorer-service/modules/files/usecase"
 	"github.com/go-chi/chi/middleware"
 	"github.com/go-chi/chi/v5"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 )
 
 type handlers struct {
@@ -42,6 +49,14 @@ func main() {
 	l.Info("application configs read successfully", map[string]any{
 		"appConfig": appConfig,
 	})
+
+	lis, err := net.Listen("tcp", fmt.Sprintf(":%d", appConfig.GrpcApiPort))
+	if err != nil {
+		l.Error("failed to created listner", map[string]any{"error": err})
+		panic(err)
+	}
+
+	st := serviceterminator.NewServiceTerminator(appConfig.ApiShutdownTimeoutInSeconds)
 
 	dbHost := database.WithHost(appConfig.PostgresHost)
 	dbUser := database.WithUser(appConfig.PostgresUser)
@@ -71,12 +86,19 @@ func main() {
 		panic(err)
 	}
 
+	grpcServer := grpc.NewServer(grpc.Creds(insecure.NewCredentials())) // update this later to be tls
+	st.AddShutDownFunc("grpc api server", func(_ context.Context) error {
+		grpcServer.Stop()
+		return nil
+	})
+
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
 
 	filesRepository := filesRepo.NewFileRepository(db)
 	filesUsecase := filesUsecase.NewFileUsecase(l, filesRepository)
-	filesHandler := filesHandler.NewFileHandler(filesUsecase)
+	filesHandler := filesHandler.NewFileHandler(l, filesUsecase)
+	filesGrpcHandler := filesGrpcHandler.NewFileGrpcHandler(l, filesUsecase)
 
 	handlers := handlers{
 		filesHandler: filesHandler,
@@ -88,8 +110,27 @@ func main() {
 		Addr:    fmt.Sprintf(":%d", appConfig.ApiPort),
 		Handler: r,
 	}
+	st.AddShutDownFunc("api server", srv.Shutdown)
 
-	srv.ListenAndServe()
+	fileexplorer.RegisterFileExplorerServer(grpcServer, filesGrpcHandler)
+	go func() {
+		err := srv.ListenAndServe()
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			l.Error("failed to start http api server", map[string]any{"error": err})
+			panic(err)
+		}
+	}()
+
+	go func() {
+		err := grpcServer.Serve(lis)
+		if err != nil {
+			l.Error("failed to start grpc api server", map[string]any{"error": err})
+			panic(err)
+		}
+	}()
+
+	st.Wait()
+	st.GraceFullShutDown(ctx)
 }
 
 func initV1Router(r *chi.Mux, handlers handlers) {

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	fileexplorer "github.com/arunshankar19/home-server-common-utils/proto/file_explorer/gen"
 	"github.com/google/uuid"
 )
 
@@ -29,12 +30,18 @@ type FileFetchRequest struct {
 
 type FileRepository interface {
 	FetchFiles(ctx context.Context, params FileFetchRequest) ([]File, error)
+	InsertUploadedFileDetails(ctx context.Context, file File) error
 }
 
 type FileUsecase interface {
 	ListItems(ctx context.Context, limit int, page int) ([]File, error)
+	InsertUploadedFileDetails(ctx context.Context, file File) error
 }
 
 type FileHandler interface {
 	ListItems(w http.ResponseWriter, r *http.Request)
+}
+type FileGrpcHandler interface {
+	fileexplorer.UnsafeFileExplorerServer
+	NotifyUpload(context.Context, *fileexplorer.FileUploadRequest) (*fileexplorer.FileUploadedResponse, error)
 }

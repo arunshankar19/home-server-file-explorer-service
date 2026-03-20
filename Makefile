@@ -9,3 +9,6 @@ migrate-create:
 
 run.app:
 	@docker compose up -d file-explorer-app --build
+
+app-log:
+	@docker compose logs --follow --tail 100 file-explorer-app

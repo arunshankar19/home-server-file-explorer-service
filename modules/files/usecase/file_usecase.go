@@ -46,3 +46,13 @@ func (u *fileUsecase) ListItems(ctx context.Context, limit int, page int) ([]dom
 
 	return files, err
 }
+
+// InsertUploadedFileDetails inserts data into tables
+func (u *fileUsecase) InsertUploadedFileDetails(ctx context.Context, file domain.File) error {
+	err := u.fileRepository.InsertUploadedFileDetails(ctx, file)
+	if err != nil {
+		u.log.Error("failed to insert file details to db", map[string]any{"error": err})
+		return err
+	}
+	return nil
+}
