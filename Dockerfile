@@ -11,6 +11,8 @@ COPY . .
 RUN GOOS=linux CGO_ENABLED=0 go build -o file-explorer-app ./app/
 
 FROM alpine:3.22
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 WORKDIR /file-explorer
-COPY --from=builder /file-explorer/file-explorer-app .
+COPY --chown=appuser:appgroup --from=builder /file-explorer/file-explorer-app .
+USER appuser
 CMD ["./file-explorer-app"]
