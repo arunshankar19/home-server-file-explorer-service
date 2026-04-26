@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/arunshankar19/home-server-common-utils/logger"
+	"github.com/arunshankar19/home-server-common-utils/observability"
 	"github.com/arunshankar19/home-server-file-explorer-service/domain"
 	"github.com/arunshankar19/home-server-file-explorer-service/internal/response"
 )
@@ -20,15 +21,23 @@ const (
 
 type fileHandler struct {
 	log         logger.Logger
+	tracer      observability.Tracer
 	fileUsecase domain.FileUsecase
 }
 
 // NewFileHandler returns an implementation of file handler
-func NewFileHandler(l logger.Logger, fileUsecase domain.FileUsecase) domain.FileHandler {
-	return &fileHandler{log: l, fileUsecase: fileUsecase}
+func NewFileHandler(
+	l logger.Logger,
+	tracer observability.Tracer,
+	fileUsecase domain.FileUsecase,
+) domain.FileHandler {
+	return &fileHandler{log: l, tracer: tracer, fileUsecase: fileUsecase}
 }
 
 func (h *fileHandler) ListItems(w http.ResponseWriter, r *http.Request) {
+	ctx, span := h.tracer.StartSpan(r.Context(), "Handler-ListItems")
+	defer span.End()
+
 	var err error
 	limit := defaultLimit
 	page := defaultPage
@@ -53,7 +62,7 @@ func (h *fileHandler) ListItems(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	files, err := h.fileUsecase.ListItems(r.Context(), limit, page)
+	files, err := h.fileUsecase.ListItems(ctx, limit, page)
 	if err != nil {
 		if errors.Is(err, domain.ErrUnauthorizedUser) || errors.Is(err, domain.ErrInvalidUserID) {
 			response.Fail(w, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized))

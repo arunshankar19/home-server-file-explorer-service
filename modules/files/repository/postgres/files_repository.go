@@ -3,21 +3,26 @@ package repository
 import (
 	"context"
 
+	"github.com/arunshankar19/home-server-common-utils/observability"
 	"github.com/arunshankar19/home-server-file-explorer-service/domain"
 	"github.com/arunshankar19/home-server-file-explorer-service/internal/database"
 )
 
 type fileRepository struct {
-	db database.DB
+	db     database.DB
+	tracer observability.Tracer
 }
 
 // NewFileRepository returns an implementation of file repository
-func NewFileRepository(db database.DB) domain.FileRepository {
-	return &fileRepository{db: db}
+func NewFileRepository(db database.DB, tracer observability.Tracer) domain.FileRepository {
+	return &fileRepository{db: db, tracer: tracer}
 }
 
 // InsertUploadedFileDetails inserts the file details to the table
 func (r *fileRepository) InsertUploadedFileDetails(ctx context.Context, file domain.File) error {
+	// Start a span for repository function
+	ctx, span := r.tracer.StartSpan(ctx, "Repository-InsertUploadedFileDetails")
+	defer span.End()
 	// query to insert file details, uploaded and updated at values are the same at the time of insertion
 	const query = `
 	INSERT INTO files(file_id, file_name, file_size, file_type, file_ext, file_owner, uploaded_at, updated_at)
@@ -31,6 +36,9 @@ func (r *fileRepository) FetchFiles(
 	ctx context.Context,
 	params domain.FileFetchRequest,
 ) ([]domain.File, error) {
+
+	ctx, span := r.tracer.StartSpan(ctx, "Repository-FetchFiles")
+	defer span.End()
 
 	files := make([]domain.File, 0, params.Limit)
 
