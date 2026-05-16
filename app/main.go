@@ -100,8 +100,15 @@ func main() {
 	// initialise tracer
 	tracer := observability.NewNoopTracer()
 	if appConfig.ObservabilityEnabled {
-		observability.InitTraceProvider(ctx, appConfig.TraceExpoterURL, serviceName)
+		traceShutdown, err := observability.InitTraceProvider(ctx, appConfig.TraceExpoterURL, serviceName)
+		if err != nil {
+			l.Error("failed to establish connection to observability trace provider",
+				map[string]any{"error": err},
+			)
+			panic(err)
+		}
 		tracer = observability.NewTracer(serviceName)
+		st.AddShutDownFunc("trace provider", traceShutdown)
 	}
 
 	r := chi.NewRouter()
