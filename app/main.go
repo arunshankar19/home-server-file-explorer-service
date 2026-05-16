@@ -9,6 +9,7 @@ import (
 	"net/http"
 
 	"github.com/arunshankar19/home-server-common-utils/logger"
+	"github.com/arunshankar19/home-server-common-utils/observability"
 	fileexplorer "github.com/arunshankar19/home-server-common-utils/proto/file_explorer/gen"
 	"github.com/arunshankar19/home-server-common-utils/serviceterminator"
 	"github.com/arunshankar19/home-server-file-explorer-service/domain"
@@ -23,6 +24,10 @@ import (
 	"github.com/go-chi/chi/v5"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
+)
+
+const (
+	serviceName = "file-explorer-service"
 )
 
 type handlers struct {
@@ -92,12 +97,26 @@ func main() {
 		return nil
 	})
 
+	// initialise tracer
+	tracer := observability.NewNoopTracer()
+	if appConfig.ObservabilityEnabled {
+		traceShutdown, err := observability.InitTraceProvider(ctx, appConfig.TraceExpoterURL, serviceName)
+		if err != nil {
+			l.Error("failed to establish connection to observability trace provider",
+				map[string]any{"error": err},
+			)
+			panic(err)
+		}
+		tracer = observability.NewTracer(serviceName)
+		st.AddShutDownFunc("trace provider", traceShutdown)
+	}
+
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
 
-	filesRepository := filesRepo.NewFileRepository(db)
-	filesUsecase := filesUsecase.NewFileUsecase(l, filesRepository)
-	filesHandler := filesHandler.NewFileHandler(l, filesUsecase)
+	filesRepository := filesRepo.NewFileRepository(db, tracer)
+	filesUsecase := filesUsecase.NewFileUsecase(l, tracer, filesRepository)
+	filesHandler := filesHandler.NewFileHandler(l, tracer, filesUsecase)
 	filesGrpcHandler := filesGrpcHandler.NewFileGrpcHandler(l, filesUsecase)
 
 	handlers := handlers{
